@@ -152,7 +152,7 @@ describe('scoring（6步确定性 ScoreEvent[] 流水线）', () => {
       rng: () => 0.9,
     });
     expect(res.events.some((e) => e.label === '哑巴前缀 0')).toBe(true);
-    expect(res.chips).toBe(10 * 6 + 20);
+    expect(res.chips).toBe(25 * 6 + 20);
   });
 
   it('Boss 对立面在无主连携时将乘法倍率封顶 1', () => {
@@ -313,8 +313,8 @@ describe('deck（1,000 次发牌模拟 · 可拼词率 / 死局率阈值）', ()
     });
     expect(res.events.some((e) => e.label.includes('回声再触发'))).toBe(true);
     expect(res.events.some((e) => e.label.includes('孤注一掷'))).toBe(true);
-    // 反义 ×1.5 * 回声 ×1.5 * 孤注一掷 ×2.5 = ×5.625
-    expect(res.multMul).toBeCloseTo(1.5 * 1.5 * 2.5, 4);
+    // 反义 ×2 * 回声 ×2 * 孤注一掷 ×2.5 = ×10
+    expect(res.multMul).toBeCloseTo(2 * 2 * 2.5, 4);
   });
 
   it('自定义词库支持多格式解析并跨天叠加去重', () => {

@@ -215,11 +215,54 @@ export class RootDeckApp {
     }
   }
 
+  private patchScoreDisplay(chips: number, mult: number, label: string, jokerId: string | null, cardId: string | null): void {
+    const chipsEl = this.root.querySelector<HTMLElement>('.pill-chips');
+    const multEl = this.root.querySelector<HTMLElement>('.pill-mult');
+    const eventEl = this.root.querySelector<HTMLElement>('.event-line');
+    if (chipsEl) {
+      chipsEl.textContent = formatNum(chips);
+      chipsEl.classList.remove('pill-pop');
+      void chipsEl.offsetWidth;
+      chipsEl.classList.add('pill-pop');
+    }
+    if (multEl) {
+      multEl.textContent = String(Number(mult.toFixed(1)));
+      multEl.classList.remove('pill-pop');
+      void multEl.offsetWidth;
+      multEl.classList.add('pill-pop');
+    }
+    if (eventEl) {
+      eventEl.textContent = label;
+    }
+    this.root.querySelectorAll<HTMLElement>('.joker-slot.pulse').forEach((el) => {
+      el.classList.remove('pulse');
+      el.querySelector('.joker-pop-tag')?.remove();
+    });
+    if (jokerId) {
+      const jkEl = this.root.querySelector<HTMLElement>(`[data-joker-id="${jokerId}"]`);
+      if (jkEl) {
+        jkEl.classList.add('pulse');
+        if (label) {
+          const pop = document.createElement('div');
+          pop.className = 'joker-pop-tag';
+          pop.textContent = label;
+          jkEl.appendChild(pop);
+        }
+      }
+    }
+    this.root.querySelectorAll<HTMLElement>('.word-card.scoring-hit').forEach((el) => {
+      el.classList.remove('scoring-hit');
+    });
+    if (cardId) {
+      this.root.querySelector<HTMLElement>(`[data-card-id="${cardId}"]`)?.classList.add('scoring-hit');
+    }
+  }
+
   private async playScoreAnimation(events: ScoreEvent[]): Promise<void> {
     this.scoringSkip = false;
-    const totalBudget = 1750;
+    const totalBudget = 1650;
     const perStepRaw =
-      events.length > 0 ? Math.min(185, Math.max(60, Math.floor(totalBudget / events.length))) : 80;
+      events.length > 0 ? Math.min(165, Math.max(55, Math.floor(totalBudget / events.length))) : 70;
 
     const skipHandler = (): void => {
       this.scoringSkip = true;
@@ -249,23 +292,29 @@ export class RootDeckApp {
             this.triggerTableSlam();
             this.particles?.burst(window.innerWidth * 0.5, window.innerHeight * 0.52, '#b3e5fc', 20, 'shard');
           } else if (evt.kind === 'chain_primary' && evt.sourceId) {
-            // 回声骰子连锁再触发：大爆点
             this.sfx.retriggerBoom(evt.comboIndex ?? 6);
             this.triggerTableSlam();
-            this.particles?.burst(window.innerWidth * 0.5, window.innerHeight * 0.34, '#ffd54f', 22, 'spark');
+            this.particles?.burst(window.innerWidth * 0.5, window.innerHeight * 0.34, '#7DE3E0', 22, 'spark');
           } else if (evt.kind === 'chain_primary') {
             this.sfx.chainChime(evt.label.includes('对冲'));
             this.triggerTableSlam();
-            this.particles?.burst(window.innerWidth * 0.5, window.innerHeight * 0.48, '#ffd54f', 16, 'spark');
+            this.particles?.burst(window.innerWidth * 0.5, window.innerHeight * 0.48, '#7DE3E0', 16, 'spark');
           } else if (evt.factorMult && evt.factorMult > 1) {
             this.sfx.multBell(evt.comboIndex ?? 0);
-            this.particles?.burst(window.innerWidth * 0.65, window.innerHeight * 0.45, '#ef5350', 12, 'spark');
+            this.particles?.burst(window.innerWidth * 0.65, window.innerHeight * 0.45, '#fb7185', 12, 'spark');
             if (evt.factorMult >= 2) this.triggerTableSlam();
           } else if (evt.deltaChips || evt.deltaMultAdd) {
             this.sfx.chipTick(evt.comboIndex ?? 0);
           }
-          this.render();
-          const stepMs = Math.max(60, Math.round(perStepRaw * Math.pow(0.93, i)));
+          // 局部 DOM 原地更新，告别每帧重建整桌 DOM 导致的安卓端卡顿
+          this.patchScoreDisplay(
+            this.displayChips,
+            this.displayMult,
+            this.eventText,
+            this.pulsingJokerId,
+            this.pulsingCardId,
+          );
+          const stepMs = Math.max(55, Math.round(perStepRaw * Math.pow(0.93, i)));
           await new Promise((r) => setTimeout(r, stepMs));
         }
       }
@@ -748,7 +797,7 @@ export class RootDeckApp {
           ? `<div class="joker-pop-tag">${this.pulsingJokerPop}</div>`
           : '';
       return `
-        <div class="joker-slot filled ${pulseClass}" style="--jk-delay:${(idx * -0.55).toFixed(2)}s;">
+        <div class="joker-slot filled ${pulseClass}" data-joker-id="${jk.def.id}" style="--jk-delay:${(idx * -0.55).toFixed(2)}s;">
           ${popHtml}
           <div class="joker-name">${jk.def.name}</div>
           <div class="joker-desc">${jk.def.desc}</div>

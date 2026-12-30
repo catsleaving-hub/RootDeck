@@ -12,11 +12,11 @@ import type {
 
 const EXAM_BASE_MULT_BONUS: Record<ExamTier, number> = {
   COMMON: 0,
-  CET4: 1,
-  CET6: 2,
-  KY: 3,
-  TOEFL: 4,
-  IELTS: 4,
+  CET4: 2,
+  CET6: 4,
+  KY: 6,
+  TOEFL: 8,
+  IELTS: 8,
 };
 
 export interface ScoreInput {
@@ -63,9 +63,9 @@ export function computeScore(input: ScoreInput): ScoreResult {
   let seq = 0;
   let comboIndex = 0;
 
-  let chips = 10 * candidate.word.length;
+  let chips = 25 * candidate.word.length;
   const examBonus = EXAM_BASE_MULT_BONUS[candidate.entry.tier] ?? 0;
-  let multAdd = 1 + examBonus;
+  let multAdd = 2 + examBonus;
   let multMul = 1;
   let goldEarned = 0;
   const glassCandidates: WordChunkCard[] = [];
@@ -216,23 +216,23 @@ export function computeScore(input: ScoreInput): ScoreResult {
   );
 
   if (chain.primary === 'ant') {
-    multMul *= 1.5;
+    multMul *= 2;
     pushEvent({
       kind: 'chain_primary',
-      label: '对冲 ×1.5',
-      factorMult: 1.5,
+      label: '对冲 ×2',
+      factorMult: 2,
       comboIndex: comboIndex++,
     });
   } else if (chain.primary === 'syn') {
-    multAdd += 6;
+    multAdd += 12;
     pushEvent({
       kind: 'chain_primary',
-      label: '同频 +6倍',
-      deltaMultAdd: 6,
+      label: '同频 +12倍',
+      deltaMultAdd: 12,
       comboIndex: comboIndex++,
     });
   } else if (chain.primary === 'pos') {
-    const bonus = 2 * chain.nextPosStreak;
+    const bonus = 4 * chain.nextPosStreak;
     multAdd += bonus;
     pushEvent({
       kind: 'chain_primary',
@@ -429,25 +429,25 @@ export function computeScore(input: ScoreInput): ScoreResult {
       });
     } else if (id === 'j_echo_dice' && chain.primary !== 'none') {
       if (chain.primary === 'ant') {
-        multMul *= 1.5;
+        multMul *= 2;
         pushEvent({
           kind: 'chain_primary',
           sourceId: id,
-          label: '回声再触发! ×1.5',
-          factorMult: 1.5,
+          label: '回声再触发! ×2',
+          factorMult: 2,
           comboIndex: comboIndex++,
         });
       } else if (chain.primary === 'syn') {
-        multAdd += 6;
+        multAdd += 12;
         pushEvent({
           kind: 'chain_primary',
           sourceId: id,
-          label: '回声再触发! +6倍',
-          deltaMultAdd: 6,
+          label: '回声再触发! +12倍',
+          deltaMultAdd: 12,
           comboIndex: comboIndex++,
         });
       } else {
-        const bonus = 2 * chain.nextPosStreak;
+        const bonus = 4 * chain.nextPosStreak;
         multAdd += bonus;
         pushEvent({
           kind: 'chain_primary',
