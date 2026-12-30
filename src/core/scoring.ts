@@ -12,11 +12,11 @@ import type {
 
 const EXAM_BASE_MULT_BONUS: Record<ExamTier, number> = {
   COMMON: 0,
-  CET4: 2,
-  CET6: 4,
-  KY: 6,
-  TOEFL: 8,
-  IELTS: 8,
+  CET4: 1,
+  CET6: 2,
+  KY: 3,
+  TOEFL: 3,
+  IELTS: 3,
 };
 
 export interface ScoreInput {
@@ -63,9 +63,9 @@ export function computeScore(input: ScoreInput): ScoreResult {
   let seq = 0;
   let comboIndex = 0;
 
-  let chips = 25 * candidate.word.length;
+  let chips = 5 * candidate.word.length;
   const examBonus = EXAM_BASE_MULT_BONUS[candidate.entry.tier] ?? 0;
-  let multAdd = 2 + examBonus;
+  let multAdd = 1 + examBonus;
   let multMul = 1;
   let goldEarned = 0;
   const glassCandidates: WordChunkCard[] = [];

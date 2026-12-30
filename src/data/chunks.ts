@@ -32,8 +32,8 @@ function pairFromEntry(
     left,
     right,
     tier,
-    chipsLeft: 14 + left.length * 4,
-    chipsRight: 14 + right.length * 4,
+    chipsLeft: 6 + left.length * 2,
+    chipsRight: 6 + right.length * 2,
   };
 }
 

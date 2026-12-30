@@ -152,7 +152,7 @@ describe('scoring（6步确定性 ScoreEvent[] 流水线）', () => {
       rng: () => 0.9,
     });
     expect(res.events.some((e) => e.label === '哑巴前缀 0')).toBe(true);
-    expect(res.chips).toBe(25 * 6 + 20);
+    expect(res.chips).toBe(5 * 6 + 20);
   });
 
   it('Boss 对立面在无主连携时将乘法倍率封顶 1', () => {
