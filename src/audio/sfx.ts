@@ -18,6 +18,29 @@ export class SoundEngine {
   private bgmTimer: number | null = null;
   private bgmStep = 0;
   private bgmMaster: GainNode | null = null;
+  private lifecycleBound = false;
+
+  private bindLifecycle(): void {
+    if (this.lifecycleBound || typeof document === 'undefined') return;
+    this.lifecycleBound = true;
+    const suspend = (): void => {
+      if (this.ctx && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+    };
+    const resume = (): void => {
+      if (this.bgmEnabled && this.ctx && this.ctx.state === 'suspended' && !document.hidden) {
+        this.ctx.resume().catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) suspend();
+      else resume();
+    });
+    window.addEventListener('pagehide', suspend);
+    window.addEventListener('blur', suspend);
+    window.addEventListener('focus', resume);
+  }
 
   public isEnabled(): boolean {
     return this.sfxEnabled;
@@ -54,6 +77,7 @@ export class SoundEngine {
 
   public unlock(): void {
     if (typeof window === 'undefined') return;
+    this.bindLifecycle();
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
