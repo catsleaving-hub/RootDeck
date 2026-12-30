@@ -205,7 +205,7 @@ export function computeScore(input: ScoreInput): ScoreResult {
     }
   }
 
-  // 步骤 4：唯一主连携
+  // 步骤 4：检测连携关系（仅作触发标记，不再白给基础加分；全部加成归入词灵牌）
   const chain = evaluateChains(
     candidate.entry,
     previousEntry,
@@ -214,31 +214,10 @@ export function computeScore(input: ScoreInput): ScoreResult {
     promptHitsUsed,
     blind.promptMaxHits,
   );
-
-  if (chain.primary === 'ant') {
-    multMul *= 2;
+  if (chain.primary !== 'none') {
     pushEvent({
       kind: 'chain_primary',
-      label: '对冲 ×2',
-      factorMult: 2,
-      comboIndex: comboIndex++,
-    });
-  } else if (chain.primary === 'syn') {
-    multAdd += 12;
-    pushEvent({
-      kind: 'chain_primary',
-      label: '同频 +12倍',
-      deltaMultAdd: 12,
-      comboIndex: comboIndex++,
-    });
-  } else if (chain.primary === 'pos') {
-    const bonus = 4 * chain.nextPosStreak;
-    multAdd += bonus;
-    pushEvent({
-      kind: 'chain_primary',
-      label: `接龙 +${bonus}倍`,
-      deltaMultAdd: bonus,
-      comboIndex: comboIndex++,
+      label: chain.primaryLabel,
     });
   }
 
@@ -326,7 +305,7 @@ export function computeScore(input: ScoreInput): ScoreResult {
       });
     } else if (id === 'j_chain_pos') {
       if (chain.primary === 'pos') {
-        joker.counter += 1;
+        joker.counter += 2;
       }
       if (joker.counter > 0) {
         multAdd += joker.counter;
@@ -339,21 +318,21 @@ export function computeScore(input: ScoreInput): ScoreResult {
         });
       }
     } else if (id === 'j_syn_echo' && chain.primary === 'syn') {
-      multAdd += 14;
+      multAdd += 16;
       pushEvent({
         kind: 'joker_trigger',
         sourceId: id,
-        label: '回响 +14倍',
-        deltaMultAdd: 14,
+        label: '同义 +16倍',
+        deltaMultAdd: 16,
         comboIndex: comboIndex++,
       });
     } else if (id === 'j_ant_clash' && chain.primary === 'ant') {
-      multMul *= 2;
+      multMul *= 2.5;
       pushEvent({
         kind: 'joker_trigger',
         sourceId: id,
-        label: '反义暴击 ×2',
-        factorMult: 2,
+        label: '反义 ×2.5',
+        factorMult: 2.5,
         comboIndex: comboIndex++,
       });
     } else if (id === 'j_combo_gold' && chain.primary !== 'none') {

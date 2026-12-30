@@ -60,7 +60,7 @@ export const JOKER_DEFS: JokerDef[] = [
   {
     id: 'j_chain_pos',
     name: '语法铁链',
-    desc: '每次词性接龙 永久+1倍率',
+    desc: '每次词性接龙 永久+2倍率',
     rarity: 'common',
     price: 5,
     tags: ['chain'],
@@ -68,7 +68,7 @@ export const JOKER_DEFS: JokerDef[] = [
   {
     id: 'j_syn_echo',
     name: '同义回响',
-    desc: '近义【同频】额外 +14倍率',
+    desc: '近义【同频】+16倍率',
     rarity: 'uncommon',
     price: 6,
     tags: ['chain'],
@@ -76,7 +76,7 @@ export const JOKER_DEFS: JokerDef[] = [
   {
     id: 'j_ant_clash',
     name: '反义暴击',
-    desc: '反义【对冲】额外 ×2倍率',
+    desc: '反义【对冲】×2.5倍率',
     rarity: 'rare',
     price: 7,
     tags: ['chain'],

@@ -313,8 +313,8 @@ describe('deck（1,000 次发牌模拟 · 可拼词率 / 死局率阈值）', ()
     });
     expect(res.events.some((e) => e.label.includes('回声再触发'))).toBe(true);
     expect(res.events.some((e) => e.label.includes('孤注一掷'))).toBe(true);
-    // 反义 ×2 * 回声 ×2 * 孤注一掷 ×2.5 = ×10
-    expect(res.multMul).toBeCloseTo(2 * 2 * 2.5, 4);
+    // 不再白给基础反义乘算：回声 ×2 * 孤注一掷 ×2.5 = ×5
+    expect(res.multMul).toBeCloseTo(2 * 2.5, 4);
   });
 
   it('自定义词库支持多格式解析并跨天叠加去重', () => {
