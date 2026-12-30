@@ -41,6 +41,57 @@ function todayStr(): string {
  * - `abandon`（自动复用内置词典短义或标为“自定义词”）
  * - JSON 数组 `[{ word, zh, pos }]`
  */
+export interface ImportParseReport {
+  entries: CustomWordEntry[];
+  skippedCount: number;
+  errorReason?: string;
+}
+
+/**
+ * 带详细失败原因诊断的导入解析器（纯本地离线）
+ */
+export function parseCustomWordsWithReport(
+  raw: string,
+  builtinMap?: Map<string, DictionaryEntry>,
+  dateOverride?: string,
+): ImportParseReport {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { entries: [], skippedCount: 0, errorReason: '内容为空，请先粘贴单词或选择文件' };
+  }
+
+  if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (!Array.isArray(parsed)) {
+        return { entries: [], skippedCount: 0, errorReason: 'JSON 根节点必须是数组 [...]' };
+      }
+      const entries = parseCustomWordsInput(trimmed, builtinMap, dateOverride);
+      if (entries.length === 0) {
+        return {
+          entries: [],
+          skippedCount: parsed.length,
+          errorReason: 'JSON 中未找到合法的 word 字段（需 4–14 位纯英文字母）',
+        };
+      }
+      return { entries, skippedCount: Math.max(0, parsed.length - entries.length) };
+    } catch {
+      return { entries: [], skippedCount: 0, errorReason: 'JSON 格式解析失败，请检查逗号、引号或括号' };
+    }
+  }
+
+  const lines = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  const entries = parseCustomWordsInput(trimmed, builtinMap, dateOverride);
+  if (entries.length === 0) {
+    return {
+      entries: [],
+      skippedCount: lines.length,
+      errorReason: '未识别到合法单词：每行需以 4–14 位纯英文字母开头（如：abandon 放弃）',
+    };
+  }
+  return { entries, skippedCount: Math.max(0, lines.length - entries.length) };
+}
+
 export function parseCustomWordsInput(
   raw: string,
   builtinMap?: Map<string, DictionaryEntry>,
@@ -87,7 +138,7 @@ export function parseCustomWordsInput(
     const clean = line.trim();
     if (!clean) continue;
     // 支持 tab / 逗号 / 空格 / 横线 / 冒号分隔
-    const match = clean.match(/^([A-Za-z]{3,16})(?:[\t,，:：\-—\s]+(.+))?$/);
+    const match = clean.match(/^([A-Za-z]{4,14})(?:[\t,，:：\-—\s]+(.+))?$/);
     if (!match) continue;
     const w = match[1].toLowerCase();
     const rawZh = (match[2] ?? '').trim();

@@ -29,7 +29,7 @@ import {
   loadBankSelection,
   loadCustomWords,
   mergeCustomWords,
-  parseCustomWordsInput,
+  parseCustomWordsWithReport,
   saveBankSelection,
   saveCustomWords,
 } from '../core/vocabBank';
@@ -61,6 +61,22 @@ const ED_LABEL: Record<WordChunkCard['edition'], string> = {
   foil: '铜箔',
   holographic: '全息',
   polychrome: '彩绘',
+};
+
+const ENH_DESC: Record<WordChunkCard['enhancement'], string> = {
+  none: '',
+  gold: '镀金：打出结算时 +3 金币',
+  glass: '玻璃：×2 倍率，但结算后 25% 碎裂',
+  steel: '钢牌：留在手牌中未打出时 ×1.5 倍率',
+  bonus: '橡木：打出结算时 +30 筹码',
+  mult: '荧光：打出结算时 +4 加法倍率',
+};
+
+const ED_DESC: Record<WordChunkCard['edition'], string> = {
+  base: '',
+  foil: '铜箔版本：+50 筹码',
+  holographic: '全息版本：+10 加法倍率',
+  polychrome: '彩绘版本：×1.5 倍率',
 };
 
 function formatNum(n: number): string {
@@ -118,6 +134,9 @@ export class RootDeckApp {
   private bankFromStart = false;
   private bankDraftText = '';
   private savedRun: GameState | null = null;
+  private deckModalOpen = false;
+  private infoTimer: number | null = null;
+  private pressTimer: number | null = null;
 
   // 开局词灵三选一（海克斯机制：每张槽位独立限刷 1 次，且刷掉的牌永不再出现）
   private starterOptions: JokerDef[] = [];
@@ -134,6 +153,14 @@ export class RootDeckApp {
     this.syncStorageVersions();
     this.bankSelection = loadBankSelection();
     this.customWords = loadCustomWords();
+    // 没导入任何自定义词时，自动取消「我的词库」勾选
+    if (this.customWords.length === 0 && this.bankSelection.custom) {
+      this.bankSelection.custom = false;
+      if (!this.bankSelection.gk && !this.bankSelection.cet4 && !this.bankSelection.cet6) {
+        this.bankSelection.cet4 = true;
+      }
+      saveBankSelection(this.bankSelection);
+    }
     this.bankStats = syncActiveVocabBank(this.bankSelection, this.customWords);
     this.savedRun = this.loadSavedRun();
     this.state = { ...createInitialGameState(Date.now(), 0), phase: 'MENU' };
@@ -503,7 +530,50 @@ export class RootDeckApp {
     return `${parts.join(' + ')} · 共 ${this.bankStats.activeCount} 词`;
   }
 
+  private showInfoPopover(text: string): void {
+    if (!text) return;
+    let pop = this.root.querySelector<HTMLElement>('#rd-info-popover');
+    if (!pop) {
+      pop = document.createElement('div');
+      pop.id = 'rd-info-popover';
+      pop.className = 'rd-info-popover';
+      this.root.appendChild(pop);
+    }
+    pop.textContent = text;
+    pop.style.display = 'block';
+    if (this.infoTimer !== null) window.clearTimeout(this.infoTimer);
+    this.infoTimer = window.setTimeout(() => {
+      const el = this.root.querySelector<HTMLElement>('#rd-info-popover');
+      if (el) el.style.display = 'none';
+    }, 3200);
+  }
+
+  private bindLongPressInfo(el: HTMLElement, text: string): void {
+    if (!text) return;
+    const start = (): void => {
+      if (this.pressTimer !== null) window.clearTimeout(this.pressTimer);
+      this.pressTimer = window.setTimeout(() => {
+        this.showInfoPopover(text);
+      }, 380);
+    };
+    const cancel = (): void => {
+      if (this.pressTimer !== null) {
+        window.clearTimeout(this.pressTimer);
+        this.pressTimer = null;
+      }
+    };
+    el.addEventListener('pointerdown', start);
+    el.addEventListener('pointerup', cancel);
+    el.addEventListener('pointerleave', cancel);
+    el.addEventListener('pointercancel', cancel);
+  }
+
   private handleToggleBank(key: keyof BankSelection): void {
+    if (key === 'custom' && this.customWords.length === 0) {
+      this.sfx.invalidWord();
+      this.showToast('我的词库目前为 0 词，请先点击「＋ 我要导入新词」导入');
+      return;
+    }
     const next: BankSelection = {
       ...this.bankSelection,
       [key]: !this.bankSelection[key],
@@ -513,9 +583,6 @@ export class RootDeckApp {
       this.sfx.invalidWord();
       return;
     }
-    if (key === 'custom' && next.custom && this.customWords.length === 0) {
-      this.showToast('你还没导入自定单词，先在下方粘贴或上传文件');
-    }
     this.bankSelection = next;
     saveBankSelection(next);
     this.bankStats = syncActiveVocabBank(this.bankSelection, this.customWords);
@@ -524,13 +591,13 @@ export class RootDeckApp {
   }
 
   private handleImportCustomText(raw: string): void {
-    const parsed = parseCustomWordsInput(raw, DICTIONARY_MAP);
-    if (parsed.length === 0) {
+    const report = parseCustomWordsWithReport(raw, DICTIONARY_MAP);
+    if (report.entries.length === 0) {
       this.sfx.invalidWord();
-      this.showToast('未识别到有效英文单词（每行格式：word 中文短义）');
+      this.showToast(`导入失败：${report.errorReason ?? '格式不支持'}`);
       return;
     }
-    const { merged, addedCount, updatedCount } = mergeCustomWords(this.customWords, parsed);
+    const { merged, addedCount, updatedCount } = mergeCustomWords(this.customWords, report.entries);
     this.customWords = merged;
     saveCustomWords(merged);
     this.bankSelection = { ...this.bankSelection, custom: true };
@@ -538,13 +605,19 @@ export class RootDeckApp {
     this.bankStats = syncActiveVocabBank(this.bankSelection, this.customWords);
     this.bankDraftText = '';
     this.sfx.sentenceSuccess();
-    this.showToast(`叠加成功：新增 ${addedCount} 词，更新 ${updatedCount} 词（累计 ${merged.length} 词）`);
+    const skipNote = report.skippedCount > 0 ? `，跳过 ${report.skippedCount} 行不合规` : '';
+    this.showToast(`导入成功：+${addedCount} 新词，更新 ${updatedCount} 词${skipNote}（共 ${merged.length} 词）`);
     this.render();
   }
 
   private handleClearCustomWords(): void {
     this.customWords = [];
     saveCustomWords([]);
+    this.bankSelection = { ...this.bankSelection, custom: false };
+    if (!this.bankSelection.gk && !this.bankSelection.cet4 && !this.bankSelection.cet6) {
+      this.bankSelection.cet4 = true;
+    }
+    saveBankSelection(this.bankSelection);
     this.bankStats = syncActiveVocabBank(this.bankSelection, this.customWords);
     this.sfx.cardShuffle();
     this.showToast('已清空自导词库');
@@ -684,6 +757,17 @@ export class RootDeckApp {
   }
 
   private handleProceedToBlindSelect(): void {
+    if (
+      this.bankSelection.custom &&
+      this.customWords.length === 0 &&
+      !this.bankSelection.gk &&
+      !this.bankSelection.cet4 &&
+      !this.bankSelection.cet6
+    ) {
+      this.sfx.invalidWord();
+      this.showToast('我的词库为空，请先导入单词或勾选内置词库');
+      return;
+    }
     this.bankModalOpen = false;
     this.bankFromStart = false;
     this.bankStats = syncActiveVocabBank(this.bankSelection, this.customWords);
@@ -918,7 +1002,7 @@ export class RootDeckApp {
           <div class="blind-stats">
             <span>出牌 <b>${s.handsLeft}</b></span>
             <span>弃牌 <b>${s.discardsLeft}</b></span>
-            ${this.validStreak >= 2 ? `<span class="streak-pill">连击 ×${this.validStreak}</span>` : `<span>牌堆 <b>${s.deck.length}</b></span>`}
+            ${this.validStreak >= 2 ? `<span class="streak-pill">连击 ×${this.validStreak}</span>` : `<span class="deck-link" id="btn-view-deck">牌堆 ${s.deck.length}</span>`}
           </div>
           ${s.blind.bossDesc ? `<div class="boss-tag">${s.blind.bossDesc}</div>` : ''}
         </section>
@@ -984,10 +1068,21 @@ export class RootDeckApp {
 
     // 绑定事件
     table.querySelectorAll<HTMLElement>('[data-card-id]').forEach((el) => {
+      const id = el.dataset.cardId;
+      const card = id ? s.hand.find((c) => c.id === id) : undefined;
+      if (card) {
+        const desc = [ENH_DESC[card.enhancement], ED_DESC[card.edition]].filter(Boolean).join(' ｜ ');
+        if (desc) this.bindLongPressInfo(el, `${card.text}：${desc}`);
+      }
       el.addEventListener('click', () => {
-        const id = el.dataset.cardId;
         if (id) this.handleToggleCard(id);
       });
+    });
+
+    table.querySelector('#btn-view-deck')?.addEventListener('click', () => {
+      this.sfx.cardSelect();
+      this.deckModalOpen = true;
+      this.render();
     });
 
     table.querySelectorAll<HTMLElement>('[data-remove-id]').forEach((el) => {
@@ -1120,9 +1215,9 @@ export class RootDeckApp {
               <span class="bt-title">${this.bankSelection.cet6 ? '✓ ' : ''}六级词库 (CET-6)</span>
               <span class="bt-count">${this.bankStats.cet6Count} 词</span>
             </button>
-            <button class="bank-toggle ${this.bankSelection.custom ? 'active' : ''}" data-bank-key="custom">
-              <span class="bt-title">${this.bankSelection.custom ? '✓ ' : ''}我的词库（已存）</span>
-              <span class="bt-count">${this.bankStats.customCount} 词</span>
+            <button class="bank-toggle ${this.bankSelection.custom && this.customWords.length > 0 ? 'active' : ''} ${this.customWords.length === 0 ? 'is-empty' : ''}" data-bank-key="custom">
+              <span class="bt-title">${this.bankSelection.custom && this.customWords.length > 0 ? '✓ ' : ''}我的词库（已存）</span>
+              <span class="bt-count">${this.customWords.length > 0 ? `${this.bankStats.customCount} 词` : '0 词 · 先导入'}</span>
             </button>
           </div>
           <div class="modal-actions">
@@ -1165,7 +1260,50 @@ export class RootDeckApp {
     });
   }
 
+  private renderDeckModal(host: HTMLElement): void {
+    const s = this.state;
+    const total = s.deck.length;
+    const cardsHtml = s.deck
+      .map((c) => {
+        const tag = [ENH_LABEL[c.enhancement], ED_LABEL[c.edition]].filter(Boolean).join('·');
+        return `
+          <div class="deck-mini-card enh-${c.enhancement}" data-deck-desc="${[ENH_DESC[c.enhancement], ED_DESC[c.edition]].filter(Boolean).join(' ｜ ')}">
+            <div>${c.text}</div>
+            <div class="deck-mini-meta">+${c.chips}${tag ? ` · ${tag}` : ''}</div>
+          </div>
+        `;
+      })
+      .join('');
+    host.innerHTML = `
+      <div class="rd-overlay">
+        <div class="rd-modal" style="width:min(780px,94vw);">
+          <h2>当前牌堆（剩余 ${total} 张）</h2>
+          <p>点击或长按任意增强牌查看效果解析</p>
+          <div class="deck-grid">${cardsHtml}</div>
+          <div class="modal-actions">
+            <button class="px-btn primary" id="btn-deck-close">返回牌桌</button>
+          </div>
+        </div>
+      </div>
+    `;
+    host.querySelectorAll<HTMLElement>('[data-deck-desc]').forEach((el) => {
+      const desc = el.dataset.deckDesc;
+      if (desc) {
+        el.addEventListener('click', () => this.showInfoPopover(desc));
+      }
+    });
+    host.querySelector('#btn-deck-close')?.addEventListener('click', () => {
+      this.deckModalOpen = false;
+      this.sfx.cardSelect();
+      this.render();
+    });
+  }
+
   private renderOverlay(host: HTMLElement): void {
+    if (this.deckModalOpen) {
+      this.renderDeckModal(host);
+      return;
+    }
     if (this.bankModalOpen) {
       this.renderBankModal(host);
       return;
@@ -1251,8 +1389,17 @@ export class RootDeckApp {
         </div>
       `;
       host.querySelectorAll<HTMLElement>('[data-starter-id]').forEach((el) => {
+        const jid = el.dataset.starterId;
+        const jdef = JOKER_DEFS.find((d) => d.id === jid);
+        if (jdef) {
+          const extra =
+            jdef.id === 'j_affix_duet'
+              ? '（增强卡：玻璃×2但25%碎、荧光+4倍、镀金+3G、钢牌留手×1.5、橡木+30筹码）'
+              : '';
+          this.bindLongPressInfo(el, `${jdef.name}：${jdef.desc}${extra}`);
+        }
         el.addEventListener('click', () => {
-          this.selectedStarterId = el.dataset.starterId ?? null;
+          this.selectedStarterId = jid ?? null;
           this.sfx.cardSelect();
           this.renderOverlay(host);
         });
