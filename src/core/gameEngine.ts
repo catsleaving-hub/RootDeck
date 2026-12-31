@@ -253,6 +253,8 @@ export function createInitialGameState(seed = Date.now(), blindIndex = 0): GameS
     longestWord: '',
     wordsPlayedCount: 0,
     playedHistory: [],
+    comboLights: { adj: false, n: false, v: false, adv: false },
+    lastComboBurst: '',
     shopItems: [],
     rngState: seed >>> 0,
   };
@@ -272,6 +274,16 @@ export function previewSelectedCandidates(state: GameState): WordCandidate[] {
 
 export function toggleSelectCard(state: GameState, cardId: string): GameState {
   if (state.phase !== 'PLAYING') return state;
+  const target = state.hand.find((c) => c.id === cardId);
+  if (!target) return state;
+  if (target.locked) return state;
+  if (target.fogged) {
+    // 迷雾牌：首次点击先揭开迷雾
+    return {
+      ...state,
+      hand: state.hand.map((c) => (c.id === cardId ? { ...c, fogged: false } : c)),
+    };
+  }
   const idx = state.selectedIds.indexOf(cardId);
   if (idx >= 0) {
     return {
@@ -279,7 +291,6 @@ export function toggleSelectCard(state: GameState, cardId: string): GameState {
       selectedIds: state.selectedIds.filter((id) => id !== cardId),
     };
   }
-  if (!state.hand.some((c) => c.id === cardId)) return state;
   return {
     ...state,
     selectedIds: [...state.selectedIds, cardId],
@@ -396,6 +407,46 @@ export function playCandidate(
     nextTray.splice(0, nextTray.length - SENTENCE_TRAY_CAPACITY);
   }
 
+  // 推进实时连招灯：点亮本词对应的词性灯；三灯全亮（adj + n + v）立刻炸一次连招奖励！
+  const nextLights = { ...(state.comboLights ?? { adj: false, n: false, v: false, adv: false }) };
+  let comboBurstGold = 0;
+  let comboBurstDiscard = 0;
+  let lastComboBurst = '';
+  for (const p of candidate.entry.pos) {
+    if (p === 'adj' || p === 'n' || p === 'v' || p === 'adv') {
+      nextLights[p] = true;
+    }
+  }
+  if (nextLights.adj && nextLights.n && nextLights.v) {
+    comboBurstGold = 3;
+    comboBurstDiscard = 1;
+    lastComboBurst = '连招灯全亮! +3G +1弃牌';
+    nextLights.adj = false;
+    nextLights.n = false;
+    nextLights.v = false;
+  }
+
+  // Boss 干扰技：迷雾怪/铁锁怪 & 炸弹倒计时
+  const updatedHand = drawn.hand.map((c) => {
+    const unlocked: WordChunkCard = { ...c, locked: false };
+    if (unlocked.tactic === 'bomb' && unlocked.bombTurns !== undefined) {
+      const nextTurns = unlocked.bombTurns - 1;
+      if (nextTurns <= 0) {
+        return { ...unlocked, tactic: 'none' as const, bombTurns: undefined };
+      }
+      return { ...unlocked, bombTurns: nextTurns };
+    }
+    return unlocked;
+  });
+  if (state.blind.bossRule === 'fog_card' && updatedHand.length > 0) {
+    const idx = Math.floor(rng() * updatedHand.length);
+    updatedHand[idx] = { ...updatedHand[idx], fogged: true };
+  }
+  if (state.blind.bossRule === 'lock_card' && updatedHand.length > 2) {
+    const idx = Math.floor(rng() * updatedHand.length);
+    updatedHand[idx] = { ...updatedHand[idx], locked: true };
+  }
+
   const nextScore = state.score + scoreResult.finalScore;
   const nextHandsLeft = state.handsLeft - 1;
   const nextPromptHits = state.promptHitsUsed + (scoreResult.chain.promptHit ? 1 : 0);
@@ -404,13 +455,14 @@ export function playCandidate(
     nextState: {
       ...state,
       score: nextScore,
-      gold: state.gold + scoreResult.goldEarned,
+      gold: state.gold + scoreResult.goldEarned + comboBurstGold,
       handsLeft: nextHandsLeft,
+      discardsLeft: state.discardsLeft + comboBurstDiscard,
       promptHitsUsed: nextPromptHits,
       posStreak: scoreResult.chain.nextPosStreak,
       deck: drawn.deck,
       discardPile: drawn.discardPile,
-      hand: drawn.hand,
+      hand: updatedHand,
       selectedIds: [],
       tray: nextTray,
       jokers: jokersCopy,
@@ -423,6 +475,8 @@ export function playCandidate(
         ...(state.playedHistory ?? []),
         { word: candidate.word, zh: candidate.entry.zh, score: scoreResult.finalScore },
       ],
+      comboLights: nextLights,
+      lastComboBurst,
       rngState: nextSeed,
     },
     scoreResult,
@@ -543,6 +597,8 @@ export function startNextBlind(state: GameState): GameState {
     selectedIds: [],
     tray: [],
     lastPlayed: null,
+    comboLights: { adj: false, n: false, v: false, adv: false },
+    lastComboBurst: '',
     rngState: nextSeed,
   };
 }

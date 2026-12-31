@@ -189,6 +189,38 @@ export function computeScore(input: ScoreInput): ScoreResult {
         comboIndex: comboIndex++,
       });
     }
+
+    // 战术卡即时爆点（闪电 / 幸运 / 炸弹拆弹）
+    if (card.tactic === 'lightning') {
+      multMul *= 2;
+      pushEvent({
+        kind: 'card_enhancement',
+        sourceId: card.id,
+        label: '⚡闪电 ×2',
+        factorMult: 2,
+        comboIndex: comboIndex++,
+      });
+    } else if (card.tactic === 'lucky') {
+      goldEarned += 4;
+      pushEvent({
+        kind: 'card_enhancement',
+        sourceId: card.id,
+        label: '幸运 +4G',
+        deltaGold: 4,
+        comboIndex: comboIndex++,
+      });
+    } else if (card.tactic === 'bomb') {
+      chips += 40;
+      goldEarned += 5;
+      pushEvent({
+        kind: 'card_enhancement',
+        sourceId: card.id,
+        label: '拆弹 +40 +5G',
+        deltaChips: 40,
+        deltaGold: 5,
+        comboIndex: comboIndex++,
+      });
+    }
   }
 
   // 步骤 3：手牌留存钢牌（从左到右）

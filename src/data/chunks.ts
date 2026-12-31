@@ -148,6 +148,10 @@ export function makeHalfCard(
   chips: number,
   rng: () => number,
 ): WordChunkCard {
+  const roll = rng();
+  // 变比率惊喜：随机刷出闪电 ×2 / 幸运 +4G / 炸弹拆弹卡
+  const tactic: WordChunkCard['tactic'] =
+    roll < 0.14 ? 'lightning' : roll < 0.25 ? 'lucky' : roll < 0.31 ? 'bomb' : 'none';
   return {
     id: `h_${cardSeq++}_${side}`,
     text,
@@ -155,6 +159,8 @@ export function makeHalfCard(
     chips,
     enhancement: ENH_POOL[Math.floor(rng() * ENH_POOL.length)],
     edition: ED_POOL[Math.floor(rng() * ED_POOL.length)],
+    tactic,
+    bombTurns: tactic === 'bomb' ? 3 : undefined,
   };
 }
 

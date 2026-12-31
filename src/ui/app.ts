@@ -444,9 +444,13 @@ export class RootDeckApp {
     if (this.state.phase === 'ROUND_WIN') {
       this.sfx.winFanfare();
       this.particles?.celebrate();
-      this.showToast(`通关！${chosen.word}（${chosen.entry.zh}）+${scoreResult.finalScore}`);
+      this.showToast(`击杀成功！${chosen.word}（${chosen.entry.zh}）+${scoreResult.finalScore}`);
     } else if (this.state.phase === 'SENTENCE_FORGE') {
       this.showToast('出牌耗尽，进入造句爆发结算！');
+    } else if (this.state.lastComboBurst) {
+      this.sfx.retriggerBoom(8);
+      this.particles?.celebrate();
+      this.showToast(`${this.state.lastComboBurst} · ${chosen.word} +${scoreResult.finalScore}`);
     } else {
       this.showToast(`${praise} ${chosen.word} · ${chosen.entry.zh}  +${scoreResult.finalScore}${chainTag}`);
     }
@@ -508,6 +512,20 @@ export class RootDeckApp {
 
   private handleToggleCard(cardId: string): void {
     if (this.state.phase !== 'PLAYING') return;
+    const target = this.state.hand.find((c) => c.id === cardId);
+    if (!target) return;
+    if (target.locked) {
+      this.sfx.invalidWord();
+      this.showToast('被铁锁怪锁住，先打出其他词解锁');
+      return;
+    }
+    if (target.fogged) {
+      this.sfx.cardSelect();
+      this.state = toggleSelectCard(this.state, cardId);
+      this.showToast('已揭开迷雾牌');
+      this.render();
+      return;
+    }
     this.sfx.cardSelect();
     this.revealedWord = null;
     this.eventText = '';
@@ -863,7 +881,9 @@ export class RootDeckApp {
         : null;
     const previewRaw = selectedCards.map((c) => (c.isWild ? `[${c.text}]` : c.text)).join('');
     const promptEntry = getPromptEntry(s);
-    const pct = Math.min(100, Math.round((s.score / s.blind.targetScore) * 100));
+    const bossHpLeft = Math.max(0, s.blind.targetScore - s.score);
+    const bossHpPct = Math.max(0, Math.min(100, Math.round((bossHpLeft / s.blind.targetScore) * 100)));
+    const lights = s.comboLights ?? { adj: false, n: false, v: false, adv: false };
 
     // 筹码×倍率显示（出牌前保持 0 × 0 不剧透对错，仅出牌结算时逐项跳动）
     const chipsShown = s.phase === 'SCORING' ? this.displayChips : 0;
@@ -974,13 +994,28 @@ export class RootDeckApp {
         const dealIdx = this.dealAnimIds.has(card.id) ? i : -1;
         const dealClass = dealIdx >= 0 ? 'deal-in' : '';
         const sweepClass = this.sweepOutIds.has(card.id) ? 'sweep-out' : '';
+        const tacticClass = card.tactic && card.tactic !== 'none' ? `tactic-${card.tactic}` : '';
+        const fogClass = card.fogged ? 'is-fogged' : '';
+        const lockClass = card.locked ? 'is-locked' : '';
+        const tacticBadge = card.locked
+          ? '<span class="tactic-badge">🔒</span>'
+          : card.fogged
+            ? '<span class="tactic-badge">?</span>'
+            : card.tactic === 'lightning'
+              ? '<span class="tactic-badge">⚡×2</span>'
+              : card.tactic === 'lucky'
+                ? '<span class="tactic-badge">🎁4G</span>'
+                : card.tactic === 'bomb'
+                  ? `<span class="tactic-badge">💣${card.bombTurns ?? 1}</span>`
+                  : '';
         return `
           <div
-            class="word-card kind-${card.kind} enh-${card.enhancement} ed-${card.edition} ${isSelected ? 'selected' : ''} ${pulse} ${hintClass} ${dealClass} ${sweepClass}"
+            class="word-card kind-${card.kind} enh-${card.enhancement} ed-${card.edition} ${tacticClass} ${fogClass} ${lockClass} ${isSelected ? 'selected' : ''} ${pulse} ${hintClass} ${dealClass} ${sweepClass}"
             style="--fan-rot:${rot}deg; --fan-y:${dropY}px; --deal-delay:${dealIdx >= 0 ? dealIdx * 65 : 0}ms;"
             data-card-id="${card.id}"
           >
-            <div class="card-text ${card.text.length >= 6 ? 'long' : ''}">${card.text}</div>
+            ${tacticBadge}
+            <div class="card-text ${card.text.length >= 6 ? 'long' : ''}">${card.fogged ? '???' : card.text}</div>
             <div class="card-meta">
               <span class="card-chips">+${card.chips}</span>
               ${tag ? `<span class="card-enh-tag">${tag}</span>` : '<span></span>'}
@@ -995,10 +1030,10 @@ export class RootDeckApp {
         <section class="wood-bay blind-box">
           <div class="blind-title">Ante ${s.ante} · ${s.blind.name}</div>
           <div class="score-bar-row">
-            <span class="score-now">${formatNum(s.score)}</span>
+            <span class="score-now">HP ${formatNum(bossHpLeft)}</span>
             <span class="score-target">/ ${formatNum(s.blind.targetScore)}</span>
           </div>
-          <div class="progress-track"><div class="progress-fill ${pct >= 75 ? 'hot' : ''}" style="width:${pct}%"></div></div>
+          <div class="boss-hp-track"><div class="boss-hp-fill ${bossHpPct <= 30 ? 'low' : ''}" style="width:${bossHpPct}%"></div></div>
           <div class="blind-stats">
             <span>出牌 <b>${s.handsLeft}</b></span>
             <span>弃牌 <b>${s.discardsLeft}</b></span>
@@ -1024,8 +1059,12 @@ export class RootDeckApp {
       <section class="rd-tray-row">
         <div class="wood-bay sentence-tray">
           <div class="tray-head">
-            <span>造句托盘（${s.tray.length}/6）</span>
-            <span>回合末可拖拽排序</span>
+            <span>连招灯（${s.tray.length}/6）</span>
+            <span class="combo-lights">
+              <span class="combo-bulb ${lights.adj ? 'lit' : ''}">adj.</span>
+              <span class="combo-bulb ${lights.n ? 'lit' : ''}">n.</span>
+              <span class="combo-bulb ${lights.v ? 'lit' : ''}">v.</span>
+            </span>
           </div>
           <div class="tray-slots">${trayHtml}</div>
         </div>
@@ -1359,13 +1398,13 @@ export class RootDeckApp {
           return `
             <div style="display:flex;flex-direction:column;gap:8px;">
               <button
-                class="blind-choice ${isPicked ? 'current' : ''}"
+                class="blind-choice hex-${j.rarity} ${isPicked ? 'current' : ''}"
                 data-starter-id="${j.id}"
                 style="cursor:pointer;opacity:${isPicked ? '1' : '0.88'};text-align:center;flex:1;"
               >
                 <div class="bc-name">${isPicked ? '✓ ' : ''}${j.name}</div>
                 <div class="bc-meta" style="color:var(--ink);min-height:36px;">${j.desc}</div>
-                <div class="bc-meta">${j.rarity === 'rare' ? '稀有' : j.rarity === 'uncommon' ? '罕见' : '常见'}</div>
+                <div class="bc-meta">${j.rarity === 'rare' ? '◆ 棱彩' : j.rarity === 'uncommon' ? '◆ 黄金' : '◆ 白银'}</div>
               </button>
               <button
                 class="px-btn small"

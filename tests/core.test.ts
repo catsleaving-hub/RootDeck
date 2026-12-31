@@ -147,7 +147,7 @@ describe('scoring（6步确定性 ScoreEvent[] 流水线）', () => {
       prevPosStreak: 0,
       promptEntry: null,
       promptHitsUsed: 0,
-      blind: getBlindConfig(2), // mute_prefix
+      blind: { ...getBlindConfig(2), bossRule: 'mute_prefix', bossDesc: '哑巴前缀' }, // mute_prefix
       jokers: [],
       rng: () => 0.9,
     });
@@ -165,7 +165,7 @@ describe('scoring（6步确定性 ScoreEvent[] 流水线）', () => {
       prevPosStreak: 0,
       promptEntry: null,
       promptHitsUsed: 0,
-      blind: getBlindConfig(5), // require_chain_for_mul
+      blind: { ...getBlindConfig(5), bossRule: 'require_chain_for_mul', bossDesc: '对立面' }, // require_chain_for_mul
       jokers: [],
       rng: () => 0.99,
     });

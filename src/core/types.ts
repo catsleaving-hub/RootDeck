@@ -3,6 +3,7 @@ export type ExamTier = 'COMMON' | 'CET4' | 'CET6' | 'KY' | 'TOEFL' | 'IELTS';
 export type ChunkKind = 'prefix' | 'root' | 'suffix' | 'word' | 'wild';
 export type CardEnhancement = 'none' | 'gold' | 'glass' | 'steel' | 'bonus' | 'mult';
 export type CardEdition = 'base' | 'foil' | 'holographic' | 'polychrome';
+export type CardTactic = 'none' | 'lightning' | 'lucky' | 'bomb';
 
 export type StorageKey =
   | 'rootdeck.dict.version'
@@ -27,6 +28,10 @@ export interface WordChunkCard {
   chips: number;
   enhancement: CardEnhancement;
   edition: CardEdition;
+  tactic?: CardTactic;
+  bombTurns?: number;
+  fogged?: boolean;
+  locked?: boolean;
   isWild?: boolean;
   wildPattern?: 'any1' | 'vowel' | 'any2';
 }
@@ -151,7 +156,9 @@ export type BossRule =
   | 'require_chain_for_mul'
   | 'min_length_five'
   | 'no_wild_bonus'
-  | 'double_penalty';
+  | 'double_penalty'
+  | 'fog_card'
+  | 'lock_card';
 
 export interface BlindConfig {
   ante: number;
@@ -210,6 +217,8 @@ export interface GameState {
   longestWord: string;
   wordsPlayedCount: number;
   playedHistory: Array<{ word: string; zh: string; score: number }>;
+  comboLights: { adj: boolean; n: boolean; v: boolean; adv: boolean };
+  lastComboBurst: string;
   shopItems: ShopItem[];
   rngState: number;
 }
